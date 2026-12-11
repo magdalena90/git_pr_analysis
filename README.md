@@ -70,6 +70,16 @@ Set `START_DATE=YYYY-MM-DD` to change the creation-date cutoff or `OUTPUT=/path/
 
 The charts include merged PRs only and group them by their merge date. Review comments are GitHub's PR review comments, not general conversation comments. The reviewer chart counts each person once per PR when they submitted a non-pending review; the count is attributed to the PR's merge date, not the review date. For older CSVs without submitted-review data, it instead shows requested reviewers. As in the original dashboard, the bot `dp-actions[bot]` and PRs with more than 30,000 additions are excluded.
 
+## Examples
+
+Here are some of the visualisations created with this dashboard
+
+Comparison between number of PRs created in 2024 vs 2025
+<img width="1465" height="489" alt="image" src="https://github.com/user-attachments/assets/3038be62-255f-4c28-8aa0-0de28c1e98a5" />
+
+PRs in 2025 by user
+<img width="1528" height="487" alt="image" src="https://github.com/user-attachments/assets/1890e1df-d1fe-4388-a2ed-6b41b26ed82e" />
+
 ## Tests
 
 ```bash
@@ -77,3 +87,7 @@ python -m unittest discover -s tests -v
 ```
 
 The tests mock GitHub responses and do not require authentication.
+
+The dashboard requires the following CSV file in the `data/` directory:
+- `all_prs_detailed_qgis.csv` - Combined PR data from all repositories (Mapper Template, Space Intelligence, and QGIS Plugin)
+
