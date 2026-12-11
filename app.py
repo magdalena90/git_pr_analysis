@@ -31,10 +31,13 @@ user_aliases = {
     'harryC-space-intelligence': 'Harry',
     'dp-actions[bot]': 'copilot',
     'henryspeir': 'Henry',
+    'racheltbsp': 'Rachel',
+    'tford132': 'Tom Ford',
+    'thomaslaraiasi': 'Thomas',
 }
 
 # Load data
-data_dir = Path("data")
+data_dir = Path(__file__).resolve().parent / "data"
 df_all_prs = pd.read_csv(data_dir / "all_prs_detailed_qgis.csv")
 
 # Remove copilot entries
@@ -43,16 +46,18 @@ df_all_prs = df_all_prs[df_all_prs['user.login'] != 'dp-actions[bot]'].copy()
 # Remove rows with additions>30_000 (I suspect these are errors)
 df_all_prs = df_all_prs[df_all_prs['additions'] <= 30000].copy()
 
-# Create 'source' column based on base.repo.name
-def assign_source(repo_name):
-    if repo_name == 'mapper-project-template':
-        return 'mapper_template'
-    elif repo_name == 'space-intelligence':
-        return 'space_intelligence'
-    else:
-        return 'qgis_plugins'
+df_all_prs['source'] = df_all_prs['base.repo.full_name'].fillna(df_all_prs['base.repo.name'])
+qgis_repositories = df_all_prs['source'].str.rsplit('/', n=1).str[-1].str.contains('qgis', case=False, na=False)
+df_all_prs.loc[qgis_repositories, 'source'] = 'QGIS'
+repositories = sorted(df_all_prs['source'].dropna().unique())
+years = sorted(map(int, pd.to_datetime(df_all_prs['merged_at'], utc=True).dropna().dt.year.unique()), reverse=True)
+reviewers_column = 'reviewers' if 'reviewers' in df_all_prs.columns else 'requested_reviewers'
+review_label = 'PRs Reviewed' if reviewers_column == 'reviewers' else 'PRs with Review Requested'
 
-df_all_prs['source'] = df_all_prs['base.repo.name'].apply(assign_source)
+
+def get_repository_label(repository):
+    """Remove the organization prefix from a repository's display name."""
+    return repository.removeprefix('Space-Intelligence/')
 
 
 def get_plot_title_prefix(dataset_selection):
@@ -60,15 +65,7 @@ def get_plot_title_prefix(dataset_selection):
     if not dataset_selection or len(dataset_selection) == 0:
         return 'No Data'
     
-    # Map source values to display names (without 'PRs')
-    name_map = {
-        'mapper_template': 'Mapper Template',
-        'space_intelligence': 'Space Intelligence',
-        'qgis_plugins': 'QGIS Plugins'
-    }
-    
-    # Get display names for selected datasets
-    display_names = [name_map.get(source, source) for source in dataset_selection]
+    display_names = [get_repository_label(repo) for repo in dataset_selection]
     
     # Concatenate with ' + ' and add 'PRs' at the end
     if len(display_names) == 1:
@@ -97,7 +94,7 @@ def calculate_weight(df, weight_by):
     elif weight_by == 'net_lines':
         return (df['additions'].fillna(0) - df['deletions'].fillna(0))
     elif weight_by == 'comments':
-        return df['review_comment_count'].fillna(0) + 1
+        return df['review_comment_count'].fillna(0)
     else:
         return 1
 
@@ -113,7 +110,7 @@ def plot_cumulative_prs(dataset_selection, weight_by='pr_count'):
     plot_title_prefix = get_plot_title_prefix(dataset_selection)
 
     # Preprocess data
-    df['merged_at'] = pd.to_datetime(df['merged_at'])
+    df['merged_at'] = pd.to_datetime(df['merged_at'], utc=True)
     df_merged = df[df['merged_at'].notna()].copy()
     df_merged['year'] = df_merged['merged_at'].dt.year
     df_merged['day_of_year'] = df_merged['merged_at'].dt.dayofyear
@@ -152,7 +149,7 @@ def plot_cumulative_prs(dataset_selection, weight_by='pr_count'):
 
     # Get unique years
     years = df_cumulative['year'].unique()
-    colors = {'2024': '#C26E75', '2025': '#75303B'}
+    colors = {'2024': '#C26E75', '2025': '#9C4F58', '2026': '#75303B'}
     default_colors = ['#636EFA', '#EF553B', '#00CC96', '#AB63FA']
 
     # Add initial traces
@@ -301,7 +298,7 @@ def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_coun
     plot_title_prefix = title_parts.replace(' PRs', '')
 
     # Preprocess data
-    df['merged_at'] = pd.to_datetime(df['merged_at'])
+    df['merged_at'] = pd.to_datetime(df['merged_at'], utc=True)
     df_merged = df[df['merged_at'].notna()].copy()
     df_merged['year'] = df_merged['merged_at'].dt.year
     df_merged['day_of_year'] = df_merged['merged_at'].dt.dayofyear
@@ -381,7 +378,7 @@ def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_coun
             marker=dict(size=10, color=user_color),
             text=[],
             textposition='middle right' if show_text else None,
-            textfont=dict(color=user_color, size=10, family='Avenir') if show_text else None,
+            textfont=dict(color=user_color, size=14, family='Avenir') if show_text else None,
             showlegend=False,
             hovertemplate=f'<b>{user}</b><br>Cumulative PRs: %{{y}}<extra></extra>'
         ))
@@ -389,47 +386,31 @@ def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_coun
     # Create frames
     frames = []
     max_day = int(df_cumulative['day_of_year'].max())
+    user_series = {
+        user: (group['day_of_year'].to_numpy(), group['cumulative_prs'].to_numpy())
+        for user, group in df_cumulative.groupby('user', sort=False)
+    }
 
     for day in range(1, max_day + 1, 2):
         frame_data = []
         for user in users:
-            user_color = colors[user]
-            user_data = df_cumulative[df_cumulative['user'] == user]
-            max_day_for_user = int(user_data['day_of_year'].max())
-
-            user_data_up_to_day = user_data[user_data['day_of_year'] <= day]
+            user_days, user_values = user_series[user]
+            point_count = min(day, len(user_days))
 
             frame_data.append(go.Scatter(
-                x=user_data_up_to_day['day_of_year'],
-                y=user_data_up_to_day['cumulative_prs'],
-                mode='lines',
-                name=user,
-                line=dict(color=user_color, width=2),
-                hovertemplate=f'<b>{user}</b><br>Cumulative PRs: %{{y}}<extra></extra>'
+                x=user_days[:point_count],
+                y=user_values[:point_count]
             ))
 
-            if day <= max_day_for_user:
-                current_point = user_data_up_to_day[user_data_up_to_day['day_of_year'] == day]
-                if len(current_point) == 0:
-                    current_point = user_data_up_to_day.iloc[[-1]] if len(user_data_up_to_day) > 0 else user_data_up_to_day
-            else:
-                current_point = user_data[user_data['day_of_year'] == max_day_for_user]
-
-            if len(current_point) > 0:
+            if point_count:
                 show_text = user in top_n_users
                 frame_data.append(go.Scatter(
-                    x=current_point['day_of_year'],
-                    y=current_point['cumulative_prs'],
-                    mode='markers+text' if show_text else 'markers',
-                    name=user,
-                    marker=dict(size=10, color=user_color),
-                    text=[user] if show_text else [],
-                    textposition='middle right' if show_text else None,
-                    textfont=dict(color=user_color, size=14, family='Avenir') if show_text else None,
-                    hovertemplate=f'<b>{user}</b><br>Cumulative PRs: %{{y}}<extra></extra>'
+                    x=user_days[point_count - 1:point_count],
+                    y=user_values[point_count - 1:point_count],
+                    text=[user] if show_text else []
                 ))
             else:
-                frame_data.append(go.Scatter(x=[], y=[], mode='markers', text=[]))
+                frame_data.append(go.Scatter(x=[], y=[], text=[]))
 
         frames.append(go.Frame(data=frame_data, name=str(day)))
 
@@ -513,7 +494,7 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
     plot_title_prefix = title_parts.replace(' PRs', '')
 
     # Preprocess data
-    df['merged_at'] = pd.to_datetime(df['merged_at'])
+    df['merged_at'] = pd.to_datetime(df['merged_at'], utc=True)
     df_merged = df[df['merged_at'].notna()].copy()
     df_merged['year'] = df_merged['merged_at'].dt.year
     df_merged['day_of_year'] = df_merged['merged_at'].dt.dayofyear
@@ -525,10 +506,10 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
     if len(df_year) == 0:
         return go.Figure()
 
-    # Parse requested_reviewers and expand rows
+    # Parse reviewer lists and expand rows
     review_records = []
     for _, row in df_year.iterrows():
-        reviewers_str = row['requested_reviewers']
+        reviewers_str = row[reviewers_column]
         if pd.isna(reviewers_str) or reviewers_str == '[]':
             continue
         
@@ -605,7 +586,7 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
             name=user,
             line=dict(color=user_color, width=2),
             showlegend=True,
-            hovertemplate=f'<b>{user}</b><br>Cumulative Reviews: %{{y}}<extra></extra>'
+            hovertemplate=f'<b>{user}</b><br>{review_label}: %{{y}}<extra></extra>'
         ))
         show_text = user in top_n_users
         fig.add_trace(go.Scatter(
@@ -616,64 +597,48 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
             marker=dict(size=10, color=user_color),
             text=[],
             textposition='middle right' if show_text else None,
-            textfont=dict(color=user_color, size=10, family='Avenir') if show_text else None,
+            textfont=dict(color=user_color, size=14, family='Avenir') if show_text else None,
             showlegend=False,
-            hovertemplate=f'<b>{user}</b><br>Cumulative Reviews: %{{y}}<extra></extra>'
+            hovertemplate=f'<b>{user}</b><br>{review_label}: %{{y}}<extra></extra>'
         ))
 
     # Create frames
     frames = []
     max_day = int(df_cumulative['day_of_year'].max())
+    user_series = {
+        user: (group['day_of_year'].to_numpy(), group['cumulative_reviews'].to_numpy())
+        for user, group in df_cumulative.groupby('user', sort=False)
+    }
 
     for day in range(1, max_day + 1, 2):
         frame_data = []
         for user in users:
-            user_color = colors[user]
-            user_data = df_cumulative[df_cumulative['user'] == user]
-            max_day_for_user = int(user_data['day_of_year'].max())
-
-            user_data_up_to_day = user_data[user_data['day_of_year'] <= day]
+            user_days, user_values = user_series[user]
+            point_count = min(day, len(user_days))
 
             frame_data.append(go.Scatter(
-                x=user_data_up_to_day['day_of_year'],
-                y=user_data_up_to_day['cumulative_reviews'],
-                mode='lines',
-                name=user,
-                line=dict(color=user_color, width=2),
-                hovertemplate=f'<b>{user}</b><br>Cumulative Reviews: %{{y}}<extra></extra>'
+                x=user_days[:point_count],
+                y=user_values[:point_count]
             ))
 
-            if day <= max_day_for_user:
-                current_point = user_data_up_to_day[user_data_up_to_day['day_of_year'] == day]
-                if len(current_point) == 0:
-                    current_point = user_data_up_to_day.iloc[[-1]] if len(user_data_up_to_day) > 0 else user_data_up_to_day
-            else:
-                current_point = user_data[user_data['day_of_year'] == max_day_for_user]
-
-            if len(current_point) > 0:
+            if point_count:
                 show_text = user in top_n_users
                 frame_data.append(go.Scatter(
-                    x=current_point['day_of_year'],
-                    y=current_point['cumulative_reviews'],
-                    mode='markers+text' if show_text else 'markers',
-                    name=user,
-                    marker=dict(size=10, color=user_color),
-                    text=[user] if show_text else [],
-                    textposition='middle right' if show_text else None,
-                    textfont=dict(color=user_color, size=14, family='Avenir') if show_text else None,
-                    hovertemplate=f'<b>{user}</b><br>Cumulative Reviews: %{{y}}<extra></extra>'
+                    x=user_days[point_count - 1:point_count],
+                    y=user_values[point_count - 1:point_count],
+                    text=[user] if show_text else []
                 ))
             else:
-                frame_data.append(go.Scatter(x=[], y=[], mode='markers', text=[]))
+                frame_data.append(go.Scatter(x=[], y=[], text=[]))
 
         frames.append(go.Frame(data=frame_data, name=str(day)))
 
     fig.frames = frames
 
     fig.update_layout(
-        title=f'Cumulative {plot_title_prefix} Reviews by User ({year})',
+        title=f'Cumulative {plot_title_prefix} {review_label} by User ({year})',
         xaxis_title='Month',
-        yaxis_title='Cumulative Reviews',
+        yaxis_title=f'Cumulative {review_label}',
         height=600,
         showlegend=True,
         font=dict(family='Space Grotesk', size=14),
@@ -740,28 +705,26 @@ app.layout = html.Div([
 
     html.Div([
         html.Div([
-            html.Label("Select Dataset:", style={'fontWeight': 'bold', 'fontFamily': 'Avenir', 'marginBottom': '10px', 'display': 'block'}),
-            html.Div([
-                dcc.Checklist(
-                    id='dataset-mapper',
-                    options=[{'label': ' Mapper Template PRs', 'value': 'mapper_template'}],
-                    value=['mapper_template'],
-                    style={'display': 'inline-block', 'marginRight': '20px', 'fontFamily': 'Avenir'}
-                ),
-                dcc.Checklist(
-                    id='dataset-space',
-                    options=[{'label': ' Space Intelligence PRs', 'value': 'space_intelligence'}],
-                    value=['space_intelligence'],
-                    style={'display': 'inline-block', 'marginRight': '20px', 'fontFamily': 'Avenir'}
-                ),
-                dcc.Checklist(
-                    id='dataset-qgis',
-                    options=[{'label': ' QGIS Plugin PRs', 'value': 'qgis_plugins'}],
-                    value=['qgis_plugins'],
-                    style={'display': 'inline-block', 'fontFamily': 'Avenir'}
-                ),
-            ]),
+            html.Label("Repositories:", style={'fontWeight': 'bold', 'fontFamily': 'Avenir', 'marginBottom': '10px', 'display': 'block'}),
+            dcc.Dropdown(
+                id='datasets',
+                options=[{'label': get_repository_label(repo), 'value': repo} for repo in repositories],
+                value=repositories,
+                multi=True,
+                style={'width': '350px', 'fontFamily': 'Avenir'}
+            ),
         ], style={'display': 'inline-block', 'marginRight': '40px', 'fontFamily': 'Avenir', 'verticalAlign': 'top'}),
+
+        html.Div([
+            html.Label("Year:", style={'fontWeight': 'bold', 'fontFamily': 'Avenir'}),
+            dcc.Dropdown(
+                id='year-dropdown',
+                options=[{'label': str(year), 'value': year} for year in years],
+                value=years[0] if years else None,
+                clearable=False,
+                style={'width': '120px', 'fontFamily': 'Avenir'}
+            ),
+        ], style={'display': 'inline-block', 'marginRight': '40px', 'verticalAlign': 'top'}),
 
         html.Div([
             html.Label("Weight By:", style={'fontWeight': 'bold', 'fontFamily': 'Avenir'}),
@@ -771,7 +734,7 @@ app.layout = html.Div([
                     {'label': 'PR Count', 'value': 'pr_count'},
                     {'label': 'Number of Lines Added', 'value': 'lines_added'},
                     {'label': 'Net Number of Lines Added', 'value': 'net_lines'},
-                    {'label': 'Number of Comments', 'value': 'comments'}
+                    {'label': 'Review Comments', 'value': 'comments'}
                 ],
                 value='pr_count',
                 style={'width': '350px', 'fontFamily': 'Avenir'}
@@ -795,61 +758,33 @@ app.layout = html.Div([
 
 @callback(
     Output('year-comparison-graph', 'figure'),
-    Input('dataset-mapper', 'value'),
-    Input('dataset-space', 'value'),
-    Input('dataset-qgis', 'value'),
+    Input('datasets', 'value'),
     Input('weight-dropdown', 'value')
 )
-def update_year_graph(mapper_checked, space_checked, qgis_checked, weight_by):
+def update_year_graph(dataset_selection, weight_by):
     """Update the year comparison graph based on dataset and weight selection."""
-    # Combine all checked datasets
-    dataset_selection = []
-    if mapper_checked:
-        dataset_selection.extend(mapper_checked)
-    if space_checked:
-        dataset_selection.extend(space_checked)
-    if qgis_checked:
-        dataset_selection.extend(qgis_checked)
     return plot_cumulative_prs(dataset_selection, weight_by)
 
 
 @callback(
     Output('user-comparison-graph', 'figure'),
-    Input('dataset-mapper', 'value'),
-    Input('dataset-space', 'value'),
-    Input('dataset-qgis', 'value'),
+    Input('datasets', 'value'),
+    Input('year-dropdown', 'value'),
     Input('weight-dropdown', 'value')
 )
-def update_user_graph(mapper_checked, space_checked, qgis_checked, weight_by):
+def update_user_graph(dataset_selection, year, weight_by):
     """Update the user comparison graph based on dataset and weight selection."""
-    # Combine all checked datasets
-    dataset_selection = []
-    if mapper_checked:
-        dataset_selection.extend(mapper_checked)
-    if space_checked:
-        dataset_selection.extend(space_checked)
-    if qgis_checked:
-        dataset_selection.extend(qgis_checked)
-    return plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by=weight_by)
+    return plot_cumulative_prs_by_user(dataset_selection, year=year, weight_by=weight_by)
 
 
 @callback(
     Output('reviews-comparison-graph', 'figure'),
-    Input('dataset-mapper', 'value'),
-    Input('dataset-space', 'value'),
-    Input('dataset-qgis', 'value')
+    Input('datasets', 'value'),
+    Input('year-dropdown', 'value')
 )
-def update_reviews_graph(mapper_checked, space_checked, qgis_checked):
+def update_reviews_graph(dataset_selection, year):
     """Update the reviews comparison graph based on dataset selection."""
-    # Combine all checked datasets
-    dataset_selection = []
-    if mapper_checked:
-        dataset_selection.extend(mapper_checked)
-    if space_checked:
-        dataset_selection.extend(space_checked)
-    if qgis_checked:
-        dataset_selection.extend(qgis_checked)
-    return plot_cumulative_reviews_by_user(dataset_selection, year=2025)
+    return plot_cumulative_reviews_by_user(dataset_selection, year=year)
 
 
 if __name__ == '__main__':

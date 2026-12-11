@@ -1,0 +1,45 @@
+[tool.black]
+line-length = 120
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["B", "D", "E", "F", "G", "I", "S"] # Enable linting for specific rule categories (bugs, docstrings, PEP 8, etc.).
+ignore = [
+    "E402",  # Module level import not at top of file - allows imports from src below regular modules in the imports cell.
+    "S603",  # Subprocess call for untrusted input - we don't have user input.
+    "G004",  # Logging f-string. We won't be that much hit by performance here, though open to change this later.
+    "D203",  # We don't want a blank line before class docstrings.
+    "D213",  # Summary line should be on the same line as """
+    "S101",  # Using assert is ok
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["commons", "localsecret"]
+
+[tool.ruff.lint.per-file-ignores]
+"version.py" = ["D100"] # Ignore missing module docstring
+"tests/*" = ["S"]  # Ignore security alerts in tests
+"__init__.py" = ["F401"]  # Ignore "imported but unused" in all '__init__.py' files
+
+[tool.mypy]
+ignore_missing_imports = true
+# There's a lot we're ignoring here. Typing is hard with pandas/dask/xarray/...
+# Basically we're just enforcing type hints on methods and functions we've written
+disable_error_code = [
+    "return-value",
+    "arg-type",
+    "call-overload",
+    "var-annotated",
+    "assignment",
+    "attr-defined",
+    "operator",
+    "type-var",
+    "union-attr",
+    "import-untyped"
+]
+disallow_untyped_defs = true

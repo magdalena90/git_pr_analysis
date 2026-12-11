@@ -16,34 +16,64 @@ python app.py
 
 3. Open your browser at `http://localhost:8050`
 
-## Deploying to Render
-
-1. Push this repository to GitHub
-
-2. Go to [render.com](https://render.com) and sign up/login
-
-3. Click "New +" → "Web Service"
-
-4. Connect your GitHub repository
-
-5. Configure the service:
-   - **Name**: `pr-visualizations` (or your preferred name)
-   - **Environment**: Python 3
-   - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `python app.py`
-
-6. Click "Create Web Service"
-
-Render will automatically deploy your app and provide a URL like `https://pr-visualizations.onrender.com`
-
 ## Features
 
-- **Dataset Selection**: Choose between Mapper Template PRs, Space Intelligence PRs, QGIS Plugin PRs, or all combined
-- **Year Comparison**: Animated visualization comparing PR activity between years
-- **User Comparison**: Track individual contributor activity throughout 2025
-- **Custom Aliases**: User-friendly display names for contributors
+- **Repository Selection**: Select any combination of repositories present in the input data. Repository names containing `qgis` are grouped under QGIS, regardless of capitalization.
+- **Year Comparison**: Animated visualization comparing merged PR activity between years.
+- **User Comparison**: Compare contributors and reviewers for a selected year.
+- **Custom Aliases**: User-friendly display names for contributors.
 
-## Data Files
+## Fetching Data
 
-The dashboard requires the following CSV file in the `data/` directory:
-- `all_prs_detailed_qgis.csv` - Combined PR data from all repositories (Mapper Template, Space Intelligence, and QGIS Plugin)
+Install Python 3 and the GitHub CLI (`gh`), then authenticate with `gh auth login` using an account that can access the repositories. Run:
+
+```bash
+bash fetch_mapper_prs.sh
+```
+
+By default this fetches all PRs created since 2024-01-01 from `Space-Intelligence/mapper-project-template` and replaces `data/all_prs_detailed_qgis.csv`, the dashboard input. It does not modify `data/all_prs_detailed_qgis_2025.csv`, the historical reference copy. The existing input is replaced only after the full fetch succeeds.
+
+To fetch multiple repositories into the same file, pass their full GitHub names:
+
+```bash
+bash fetch_mapper_prs.sh \
+  Space-Intelligence/mapper-project-template \
+  Space-Intelligence/si-dp \
+  Space-Intelligence/space-intelligence \
+  Space-Intelligence/growth-tracker \
+  Space-Intelligence/qgis-plugins \
+  Space-Intelligence/qgis-layers-panel-colours \
+  Space-Intelligence/qgis-spatial-bookmarks \
+  Space-Intelligence/qgis-which-si-tile \
+  Space-Intelligence/qgis-coordinate-slice-maker \
+  Space-Intelligence/qgis-review-zonal-stats \
+  Space-Intelligence/qgis-raster-editor \
+  Space-Intelligence/qgis-cog-loader \
+  Space-Intelligence/qgis-geometry-loader \
+  Space-Intelligence/qgis-auto-styler-tool \
+  Space-Intelligence/qgis-s2-viewer \
+  Space-Intelligence/qgis-si-value-tool \
+  Space-Intelligence/qgis-climate-plotter \
+  Space-Intelligence/qgis-landsat-ts \
+  Space-Intelligence/qgis-im-feeling-lucky \
+  Space-Intelligence/qgis-canopy-cover \
+  Space-Intelligence/qgis-reference-square \
+  Space-Intelligence/qgis-spatio-loader \
+  Space-Intelligence/qgis-esri-satellite-dates \
+  Space-Intelligence/qgis-map-issue-pngs \
+  Space-Intelligence/qgis-layers-panel-colours
+```
+
+Each continuation backslash must be the last character on its line, with no trailing spaces. Wait for `Wrote PR data to ...` before restarting the dashboard; progress messages alone do not mean the combined CSV has been saved. A failed fetch leaves the previous CSV unchanged.
+
+Set `START_DATE=YYYY-MM-DD` to change the creation-date cutoff or `OUTPUT=/path/to/file.csv` to write elsewhere. The fetch uses GitHub's GraphQL API to retrieve PRs and reviews in batches, with additional requests when review lists need pagination. Progress is printed as batches complete. Restart the dashboard after fetching; it reads the CSV on startup.
+
+The charts include merged PRs only and group them by their merge date. Review comments are GitHub's PR review comments, not general conversation comments. The reviewer chart counts each person once per PR when they submitted a non-pending review; the count is attributed to the PR's merge date, not the review date. For older CSVs without submitted-review data, it instead shows requested reviewers. As in the original dashboard, the bot `dp-actions[bot]` and PRs with more than 30,000 additions are excluded.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests mock GitHub responses and do not require authentication.
