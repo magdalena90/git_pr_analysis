@@ -41,6 +41,7 @@ bash fetch_mapper_prs.sh \
   Space-Intelligence/si-dp \
   Space-Intelligence/space-intelligence \
   Space-Intelligence/growth-tracker \
+  Space-Intelligence/spatio \
   Space-Intelligence/qgis-plugins \
   Space-Intelligence/qgis-layers-panel-colours \
   Space-Intelligence/qgis-spatial-bookmarks \
@@ -61,12 +62,15 @@ bash fetch_mapper_prs.sh \
   Space-Intelligence/qgis-spatio-loader \
   Space-Intelligence/qgis-esri-satellite-dates \
   Space-Intelligence/qgis-map-issue-pngs \
-  Space-Intelligence/qgis-layers-panel-colours
+  Space-Intelligence/qgis-layers-panel-colours \
+  Space-Intelligence/qgis-sample-editor \
+  Space-Intelligence/qgis-geovibes
+
 ```
 
 Each continuation backslash must be the last character on its line, with no trailing spaces. Wait for `Wrote PR data to ...` before restarting the dashboard; progress messages alone do not mean the combined CSV has been saved. A failed fetch leaves the previous CSV unchanged.
 
-Set `START_DATE=YYYY-MM-DD` to change the creation-date cutoff or `OUTPUT=/path/to/file.csv` to write elsewhere. The fetch uses GitHub's GraphQL API to retrieve PRs and reviews in batches, with additional requests when review lists need pagination. Progress is printed as batches complete. Restart the dashboard after fetching; it reads the CSV on startup.
+Set `START_DATE=YYYY-MM-DD` to change the creation-date cutoff or `OUTPUT=/path/to/file.csv` to write elsewhere. The fetch uses GitHub's GraphQL API to retrieve PRs, reviews, and commits in batches, with additional requests when lists need pagination. The `commit_messages` CSV column contains a JSON array of full commit messages for each PR. Progress is printed as batches complete. Restart the dashboard after fetching; it reads the CSV on startup.
 
 The charts include merged PRs only and group them by their merge date. Review comments are GitHub's PR review comments, not general conversation comments. The reviewer chart counts each person once per PR when they submitted a non-pending review; the count is attributed to the PR's merge date, not the review date. For older CSVs without submitted-review data, it instead shows requested reviewers. As in the original dashboard, the bot `dp-actions[bot]` and PRs with more than 30,000 additions are excluded.
 

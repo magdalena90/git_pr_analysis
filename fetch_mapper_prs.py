@@ -9,14 +9,16 @@ import sys
 
 FIELDS = (
     'number', 'user.login', 'base.repo.name', 'base.repo.full_name', 'merged_at',
-    'additions', 'deletions', 'review_comment_count', 'requested_reviewers', 'reviewers',
+    'additions', 'deletions', 'review_comment_count', 'requested_reviewers', 'reviewers', 'commit_messages',
 )
 REVIEW_FIELDS = 'nodes { author { login } state comments { totalCount } } pageInfo { hasNextPage endCursor }'
 REQUEST_FIELDS = 'nodes { requestedReviewer { ... on User { login } ... on Bot { login } } } pageInfo { hasNextPage endCursor }'
+COMMIT_FIELDS = 'nodes { commit { message } } pageInfo { hasNextPage endCursor }'
 PULL_FIELDS = f'''
     number createdAt mergedAt additions deletions author {{ login }}
     reviews(first: 100) {{ {REVIEW_FIELDS} }}
     reviewRequests(first: 100) {{ {REQUEST_FIELDS} }}
+    commits(first: 100) {{ {COMMIT_FIELDS} }}
 '''
 PULL_QUERY = f'''
     query($owner: String!, $name: String!, $cursor: String, $size: Int!) {{
@@ -85,6 +87,7 @@ def write_repository(writer, repo, start_date):
             number = pull['number']
             reviews = complete_connection(owner, name, number, 'reviews', pull['reviews'], REVIEW_FIELDS)
             requests = complete_connection(owner, name, number, 'reviewRequests', pull['reviewRequests'], REQUEST_FIELDS)
+            commits = complete_connection(owner, name, number, 'commits', pull['commits'], COMMIT_FIELDS)
             reviewers = sorted({review['author']['login'] for review in reviews
                                 if review['author'] and review['state'] != 'PENDING'})
             requested = sorted({request['requestedReviewer']['login'] for request in requests
@@ -94,6 +97,7 @@ def write_repository(writer, repo, start_date):
                 pull['additions'], pull['deletions'], sum(review['comments']['totalCount'] for review in reviews),
                 json.dumps([{'login': login} for login in requested]),
                 json.dumps([{'login': login} for login in reviewers]),
+                json.dumps([commit['commit']['message'] for commit in commits]),
             ])
             count += 1
         print(f'{repo}: fetched {count} PRs', file=sys.stderr)

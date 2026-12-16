@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, callback, dcc, html
+from dash import Dash, Input, Output, State, callback, dcc, html
 
 # User aliases dictionary - map user.login to display names
 user_aliases = {
@@ -255,7 +255,7 @@ def plot_cumulative_prs(dataset_selection, weight_by='pr_count'):
             'showactive': False,
             'buttons': [
                 {'label': 'Play', 'method': 'animate', 'args': [None, {
-                    'frame': {'duration': 100, 'redraw': True},
+                    'frame': {'duration': 67, 'redraw': True},
                     'fromcurrent': True,
                     'mode': 'immediate'
                 }]},
@@ -283,7 +283,7 @@ def plot_cumulative_prs(dataset_selection, weight_by='pr_count'):
     return fig
 
 
-def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_count'):
+def plot_cumulative_prs_by_user(dataset_selection, year=2026, weight_by='pr_count'):
     """Create an animated plot showing cumulative PRs throughout the year for each user."""
     # Select dataset - dataset_selection is now a list
     if not dataset_selection or len(dataset_selection) == 0:
@@ -341,8 +341,8 @@ def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_coun
     if len(df_cumulative) == 0:
         return go.Figure()
 
-    # Identify top 7 users by final cumulative value
-    n = 7
+    # Identify top 8 users by final cumulative value
+    n = 8
     final_values = df_cumulative.groupby('user')['cumulative_prs'].max().sort_values(ascending=False)
     top_n_users = set(final_values.head(n).index)
 
@@ -450,7 +450,7 @@ def plot_cumulative_prs_by_user(dataset_selection, year=2025, weight_by='pr_coun
             'showactive': False,
             'buttons': [
                 {'label': 'Play', 'method': 'animate', 'args': [None, {
-                    'frame': {'duration': 160, 'redraw': True},
+                    'frame': {'duration': 90, 'redraw': True},
                     'fromcurrent': True,
                     'mode': 'immediate'
                 }]},
@@ -560,8 +560,8 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
     if len(df_cumulative) == 0:
         return go.Figure()
 
-    # Identify top 7 users by final cumulative value
-    n = 7
+    # Identify top 8 users by final cumulative value
+    n = 8
     final_values = df_cumulative.groupby('user')['cumulative_reviews'].max().sort_values(ascending=False)
     top_n_users = set(final_values.head(n).index)
 
@@ -668,7 +668,7 @@ def plot_cumulative_reviews_by_user(dataset_selection, year=2025):
             'showactive': False,
             'buttons': [
                 {'label': 'Play', 'method': 'animate', 'args': [None, {
-                    'frame': {'duration': 160, 'redraw': True},
+                    'frame': {'duration': 70, 'redraw': True},
                     'fromcurrent': True,
                     'mode': 'immediate'
                 }]},
@@ -739,7 +739,21 @@ app.layout = html.Div([
                 value='pr_count',
                 style={'width': '350px', 'fontFamily': 'Avenir'}
             ),
-        ], style={'display': 'inline-block', 'fontFamily': 'Avenir'}),
+        ], style={'display': 'inline-block', 'marginRight': '40px', 'fontFamily': 'Avenir', 'verticalAlign': 'top'}),
+
+        html.Div([
+            html.Button(
+                'Update Visualisations',
+                id='update-button',
+                n_clicks=0,
+                style={
+                    'fontFamily': 'Avenir',
+                    'fontWeight': 'bold',
+                    'padding': '10px 18px',
+                    'cursor': 'pointer'
+                }
+            ),
+        ], style={'display': 'inline-block', 'verticalAlign': 'top', 'paddingTop': '21px'}),
     ], style={'margin': '20px', 'fontFamily': 'Avenir'}),
 
     html.Div([
@@ -758,33 +772,19 @@ app.layout = html.Div([
 
 @callback(
     Output('year-comparison-graph', 'figure'),
-    Input('datasets', 'value'),
-    Input('weight-dropdown', 'value')
-)
-def update_year_graph(dataset_selection, weight_by):
-    """Update the year comparison graph based on dataset and weight selection."""
-    return plot_cumulative_prs(dataset_selection, weight_by)
-
-
-@callback(
     Output('user-comparison-graph', 'figure'),
-    Input('datasets', 'value'),
-    Input('year-dropdown', 'value'),
-    Input('weight-dropdown', 'value')
-)
-def update_user_graph(dataset_selection, year, weight_by):
-    """Update the user comparison graph based on dataset and weight selection."""
-    return plot_cumulative_prs_by_user(dataset_selection, year=year, weight_by=weight_by)
-
-
-@callback(
     Output('reviews-comparison-graph', 'figure'),
-    Input('datasets', 'value'),
-    Input('year-dropdown', 'value')
+    Input('update-button', 'n_clicks'),
+    State('datasets', 'value'),
+    State('year-dropdown', 'value'),
+    State('weight-dropdown', 'value')
 )
-def update_reviews_graph(dataset_selection, year):
-    """Update the reviews comparison graph based on dataset selection."""
-    return plot_cumulative_reviews_by_user(dataset_selection, year=year)
+def update_visualisations(n_clicks, dataset_selection, year, weight_by):
+    """Update all visualisations only after the update button is clicked."""
+    year_graph = plot_cumulative_prs(dataset_selection, weight_by)
+    user_graph = plot_cumulative_prs_by_user(dataset_selection, year=year, weight_by=weight_by)
+    reviews_graph = plot_cumulative_reviews_by_user(dataset_selection, year=year)
+    return year_graph, user_graph, reviews_graph
 
 
 if __name__ == '__main__':
